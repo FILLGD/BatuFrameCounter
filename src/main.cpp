@@ -2,211 +2,173 @@
 #include <Geode/Geode.hpp>
 #include <Geode/modify/PlayLayer.hpp>
 #include <Geode/modify/GJBaseGameLayer.hpp>
+#include <Geode/modify/PauseLayer.hpp>
 
-#include "analysis.hpp"
+#include <vector>
+#include <string>
 
 using namespace geode::prelude;
 
-namespace {
-    int frameCount = 0;
-    int clicks = 0;
-    int releases = 0;
-    int lastClickFrame = -1;
-    int clickGap = -1;
+namespace Batu {
 
-    int fpsFrames = 0;
-    float fpsTimer = 0.f;
-    float fps = 0.f;
+    constexpr int TARGET_TPS = 2555;
 
-    bool menuOpen = true;
+    struct InputEvent {
+        int frame;
+        int button;
+        bool down;
+        bool player1;
+    };
 
-    CCLayerColor* panel = nullptr;
-    CCLabelBMFont* stats = nullptr;
-    CCLabelBMFont* analysisLabel = nullptr;
-    CCMenu* toggleMenu = nullptr;
+    struct Recorder {
+        std::vector<InputEvent> events;
+        bool recording = false;
+        int levelID = -1;
+        int deathFrame = -1;
 
-    PlayLayer* activeLayer = nullptr;
+        void reset() {
+            events.clear();
+            deathFrame = -1;
+        }
+    };
 
-    std::vector<BatuAnalysis::InputWindow> windows;
+    static Recorder recorder;
+
+    static int getFrame(GJBaseGameLayer* layer) {
+        return static_cast<int>(
+            layer->m_gameState.m_levelTime * TARGET_TPS
+        ) + 1;
+    }
+
+    static std::string getSummary() {
+        if (recorder.events.empty()) {
+            return "No macro recorded yet.\n"
+                   "Play a level first, then pause.";
+        }
+
+        int presses = 0;
+        int releases = 0;
+
+        for (auto const& event : recorder.events) {
+            if (event.down)
+                ++presses;
+            else
+                ++releases;
+        }
+
+        return fmt::format(
+            "BATU COUNTER\n\n"
+            "Recorded inputs: {}\n"
+            "Presses: {}\n"
+            "Releases: {}\n"
+            "First frame: {}\n"
+            "Last frame: {}\n"
+            "TPS target: {}\n\n"
+            "Macro data captured.\n"
+            "Frame-window analysis is next.",
+            recorder.events.size(),
+            presses,
+            releases,
+            recorder.events.front().frame,
+            recorder.events.back().frame,
+            TARGET_TPS
+        );
+    }
 }
 
-class $modify(BatuPlayLayer, PlayLayer) {
-
-    void togglePanel(CCObject*) {
-        menuOpen = !menuOpen;
-
-        if (panel)
-            panel->setVisible(menuOpen);
-    }
-
-    void postUpdate(float dt) {
-        PlayLayer::postUpdate(dt);
-
-        if (activeLayer != this) {
-            activeLayer = this;
-
-            frameCount = 0;
-            clicks = 0;
-            releases = 0;
-            clickGap = -1;
-            lastClickFrame = -1;
-
-            fps = 0.f;
-            fpsFrames = 0;
-            fpsTimer = 0.f;
-
-            windows.clear();
-
-            auto size = CCDirector::sharedDirector()->getWinSize();
-
-            panel = CCLayerColor::create(
-                {14, 17, 26, 235},
-                220.f,
-                190.f
-            );
-
-            panel->setAnchorPoint({0.f, 1.f});
-            panel->setPosition({15.f, size.height - 205.f});
-            addChild(panel, 9998);
-
-            auto title = CCLabelBMFont::create(
-                "BATU COUNTER",
-                "bigFont.fnt"
-            );
-
-            title->setAnchorPoint({0.f, 0.5f});
-            title->setPosition({12.f, 174.f});
-            title->setScale(0.42f);
-            title->setColor({90, 200, 255});
-            panel->addChild(title);
-
-            stats = CCLabelBMFont::create(
-                "",
-                "bigFont.fnt"
-            );
-
-            stats->setAnchorPoint({0.f, 1.f});
-            stats->setPosition({12.f, 155.f});
-            stats->setScale(0.36f);
-            panel->addChild(stats);
-
-            analysisLabel = CCLabelBMFont::create(
-                "",
-                "bigFont.fnt"
-            );
-
-            analysisLabel->setAnchorPoint({0.f, 1.f});
-            analysisLabel->setPosition({12.f, 58.f});
-            analysisLabel->setScale(0.34f);
-            analysisLabel->setColor({100, 220, 150});
-            panel->addChild(analysisLabel);
-
-            auto toggleText = CCLabelBMFont::create(
-                "BC",
-                "bigFont.fnt"
-            );
-
-            auto toggle = CCMenuItemLabel::create(
-                toggleText,
-                this,
-                menu_selector(BatuPlayLayer::togglePanel)
-            );
-
-            toggleMenu = CCMenu::create();
-            toggleMenu->addChild(toggle);
-            toggleMenu->setPosition({
-                size.width - 35.f,
-                size.height - 35.f
-            });
-
-            addChild(toggleMenu, 10000);
-        }
-
-        ++frameCount;
-        ++fpsFrames;
-        fpsTimer += dt;
-
-        if (fpsTimer >= 0.25f) {
-            fps = fpsFrames / fpsTimer;
-            fpsFrames = 0;
-            fpsTimer = 0.f;
-        }
-
-        if (stats) {
-            stats->setString(fmt::format(
-                "FPS: {:.1f}\n"
-                "TPS TARGET: 2555\n"
-                "FRAME: {}\n"
-                "CLICKS: {}\n"
-                "RELEASES: {}\n"
-                "CLICK GAP: {}",
-                fps,
-                frameCount,
-                clicks,
-                releases,
-                clickGap < 0
-                    ? "-"
-                    : std::to_string(clickGap)
-            ).c_str());
-        }
-
-        if (analysisLabel) {
-            auto result = BatuAnalysis::calculate(
-                windows,
-                1.0,
-                2555.0
-            );
-
-            if (result.valid) {
-                analysisLabel->setString(fmt::format(
-                    "PRECISION: {:.4f}\n"
-                    "SUCCESS: {:.6f}%\n"
-                    "ATTEMPTS: {:.2f}",
-                    result.precision,
-                    result.successChance * 100.0,
-                    result.expectedAttempts
-                ).c_str());
-            }
-            else {
-                analysisLabel->setString(
-                    "ANALYSIS: WAITING FOR DATA"
-                );
-            }
-        }
-    }
-};
-
-class $modify(BatuInputLayer, GJBaseGameLayer) {
+// Capture input events
+class $modify(BatuInputHook, GJBaseGameLayer) {
 
     void handleButton(bool down, int button, bool isPlayer1) {
+        auto layer = PlayLayer::get();
+
+        if (layer &&
+            static_cast<GJBaseGameLayer*>(layer) == this &&
+            Batu::recorder.recording &&
+            !layer->m_player1->m_isDead &&
+            !layer->m_levelEndAnimationStarted) {
+
+            Batu::recorder.events.push_back({
+                Batu::getFrame(this),
+                button,
+                down,
+                isPlayer1
+            });
+        }
+
         GJBaseGameLayer::handleButton(
             down,
             button,
             isPlayer1
         );
+    }
+};
 
-        auto layer = PlayLayer::get();
+// Level recording lifecycle
+class $modify(BatuPlayHook, PlayLayer) {
 
-        if (!layer ||
-            static_cast<GJBaseGameLayer*>(layer) != this)
-            return;
+    void setupHasCompleted() {
+        PlayLayer::setupHasCompleted();
 
-        if (down) {
-            ++clicks;
+        Batu::recorder.reset();
 
-            if (lastClickFrame >= 0) {
-                clickGap = frameCount - lastClickFrame;
+        Batu::recorder.levelID =
+            m_level ? m_level->m_levelID.value() : -1;
 
-                windows.push_back({
-                    frameCount / 2555.0,
-                    static_cast<double>(clickGap)
-                });
-            }
+        Batu::recorder.recording = !m_isPracticeMode;
+    }
 
-            lastClickFrame = frameCount;
-        }
-        else {
-            ++releases;
-        }
+    void onQuit() {
+        Batu::recorder.recording = false;
+        PlayLayer::onQuit();
+    }
+
+    void levelComplete() {
+        Batu::recorder.recording = false;
+        PlayLayer::levelComplete();
+    }
+};
+
+// Pause menu button
+class $modify(BatuPauseHook, PauseLayer) {
+
+    void customSetup() {
+        PauseLayer::customSetup();
+
+        auto sprite = ButtonSprite::create(
+            "BATU COUNTER",
+            "goldFont.fnt",
+            "GJ_button_01.png",
+            0.65f
+        );
+
+        auto button = CCMenuItemSpriteExtra::create(
+            sprite,
+            this,
+            menu_selector(BatuPauseHook::onBatuCounter)
+        );
+
+        auto menu = CCMenu::create();
+        menu->addChild(button);
+
+        auto winSize =
+            CCDirector::sharedDirector()->getWinSize();
+
+        menu->setPosition({
+            winSize.width / 2.f,
+            30.f
+        });
+
+        menu->setID("batu-counter-menu"_spr);
+
+        this->addChild(menu, 10);
+    }
+
+    void onBatuCounter(CCObject*) {
+        FLAlertLayer::create(
+            "Batu Counter",
+            Batu::getSummary(),
+            "OK"
+        )->show();
     }
 };
