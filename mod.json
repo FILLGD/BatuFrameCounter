@@ -6,7 +6,7 @@
   },
   "id": "fillgd.batuframecounter",
   "name": "Batu Frame Counter",
-  "version": "v1.0.0",
+  "version": "v1.1.0",
   "developer": "FILLGD",
-  "description": "Custom FPS counter for Geometry Dash."
+  "description": "Customizable TPS macro frame counter and analysis engine."
 }
