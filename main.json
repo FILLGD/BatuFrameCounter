@@ -1,0 +1,12 @@
+
+{
+  "geode": "4.6.0",
+  "gd": {
+    "win": "2.2081"
+  },
+  "id": "fillgd.batuframecounter",
+  "name": "Batu Frame Counter",
+  "version": "v1.0.0",
+  "developer": "FILLGD",
+  "description": "Custom FPS counter for Geometry Dash."
+}
