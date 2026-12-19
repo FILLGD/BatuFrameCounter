@@ -1,0 +1,29 @@
+
+name: Build BatuFrameCounter
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  build:
+    name: Build Windows Mod
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build Geode Mod
+        uses: geode-sdk/build-geode-mod@main
+        id: build
+        with:
+          target: Win64
+
+      - name: Upload Mod
+        uses: actions/upload-artifact@v4
+        with:
+          name: BatuFrameCounter
+          path: ${{ steps.build.outputs.build-output }}/*.geode
